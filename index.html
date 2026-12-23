@@ -75,11 +75,20 @@
   .filter-btn{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 5px;vertical-align:middle;background:#fff;color:var(--muted);border:1px solid var(--line);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer}
   .filter-btn svg{width:12px;height:12px}
   .filter-btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-  .packet-pop{position:fixed;z-index:30;width:min(320px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain;padding:8px}
-  .pop.packet-pop.open{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-content:start}
-  .pop.packet-pop button{border:1px solid var(--line);border-radius:6px;padding:8px 2px;text-align:center}
-  .pop.packet-pop button:first-child{grid-column:1/-1}
-  .pop.packet-pop button.on,.pop.packet-pop button.on:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .packet-pop{position:fixed;z-index:30;width:232px}
+  .pop.packet-pop.open{display:flex;flex-direction:column}
+  .packet-head{padding:10px;border-bottom:1px solid var(--line)}
+  .packet-head input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;color:var(--ink)}
+  .packet-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px}
+  .pop.packet-pop button{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:6px;font-size:13px}
+  .pop.packet-pop button.on{color:var(--accent);font-weight:700;background:#e6f2f0}
+  .pop.packet-pop button.on::after{content:'\2713'}
+  .packet-list::-webkit-scrollbar{width:10px}
+  .packet-list::-webkit-scrollbar-track{background:var(--paper)}
+  .packet-list::-webkit-scrollbar-thumb{background:#9aa8a5;border-radius:8px;border:2px solid var(--paper)}
+  .packet-list::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+  @supports not selector(::-webkit-scrollbar){.packet-list{scrollbar-width:thin;scrollbar-color:#9aa8a5 var(--paper)}}
+  .packet-none{padding:12px;font-size:13px;color:var(--muted);text-align:center}
   .menu{position:relative;display:inline-block}
   .menu>button{background:none;border:1px solid var(--line);border-radius:6px;width:32px;height:32px;cursor:pointer;font-size:18px;line-height:1}
   .pop{position:absolute;right:0;top:36px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:120px;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:10;display:none;overflow:hidden}
@@ -529,17 +538,30 @@ function setPacketFilter(value){
   $('packetFilterBtn').classList.toggle('on',Boolean(value));
   closePacketPop();
 }
+function drawPacketList(term=''){
+  const all=term?'':`<button type="button" data-packet="" class="${packetFilter?'':'on'}">All packets</button>`;
+  const rows=packetNumbers.filter(n=>n.includes(term)).map(n=>
+    `<button type="button" data-packet="${esc(n)}" class="${n===packetFilter?'on':''}">${esc(n)}</button>`).join('');
+  $('packetList').innerHTML=(all+rows)||'<div class="packet-none">No packet found</div>';
+}
 function openPacketPop(){
   const pop=$('packetPop');
-  pop.innerHTML=['',...packetNumbers].map(n=>
-    `<button type="button" data-packet="${esc(n)}" class="${n===packetFilter?'on':''}">${n?esc(n):'All'}</button>`).join('');
+  pop.innerHTML=`<div class="packet-head"><input type="search" id="packetSearch" inputmode="numeric" placeholder="Search packet no" aria-label="Search packet no" autocomplete="off"></div><div class="packet-list" id="packetList"></div>`;
+  drawPacketList();
+  $('packetSearch').addEventListener('input',e=>drawPacketList(e.target.value.trim()));
+  $('packetSearch').addEventListener('keydown',e=>{
+    if(e.key!=='Enter') return;
+    const match=$('packetList').querySelector('button[data-packet]');
+    if(match) match.click();
+  });
   pop.classList.add('open');
   const r=$('packetFilterBtn').getBoundingClientRect();
   pop.style.top=(r.bottom+4)+'px';
-  pop.style.maxHeight=(window.innerHeight-r.bottom-12)+'px';   // use all the space below the headline
   pop.style.right='auto';
+  pop.style.maxHeight=Math.min(380,window.innerHeight-r.bottom-12)+'px';
   pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pop.offsetWidth-8))+'px';
   $('packetFilterBtn').setAttribute('aria-expanded','true');
+  if(matchMedia('(pointer:fine)').matches) $('packetSearch').focus();   // no auto keyboard on phones
 }
 $('packetFilterBtn').addEventListener('click',()=>{
   $('packetPop').classList.contains('open') ? closePacketPop() : openPacketPop();
@@ -554,7 +576,8 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#packetPop,#packetFilterBtn')) closePacketPop();
 });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closePacketPop(); });
-window.addEventListener('resize',closePacketPop);
+let lastWidth=window.innerWidth;
+window.addEventListener('resize',()=>{ if(window.innerWidth!==lastWidth) closePacketPop(); lastWidth=window.innerWidth; });
 document.querySelector('#list .tablewrap').addEventListener('scroll',closePacketPop);
 
 // Keep the frozen area sized to the real height of the top bar.
