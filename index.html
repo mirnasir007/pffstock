@@ -59,14 +59,24 @@
   .preview{display:flex;gap:14px;align-items:center}
   .thumb{width:64px;aspect-ratio:2/3;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#eef1f0;display:block}
   .ph{width:64px;aspect-ratio:2/3;border-radius:6px;border:1px dashed var(--line);display:grid;place-items:center;color:var(--muted);font-size:11px;text-align:center}
-  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card)}
   th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}
   th{background:#eaeeed;font-size:12px;color:var(--muted)}
   tr:last-child td{border-bottom:0}
   td img.thumb{width:40px;cursor:pointer}
   .qty{font-weight:700}
   .qty.zero{color:var(--danger)}
-  .tablewrap{overflow-x:auto}
+  /* Stock List: nav, search box and table headline stay frozen; only the rows scroll */
+  main:has(#list.on){padding-bottom:10px}
+  #list.on{display:flex;flex-direction:column;height:calc(100vh - var(--header-h,54px) - 28px);height:calc(100dvh - var(--header-h,54px) - 28px);min-height:240px}
+  .tablewrap{flex:1;min-height:0;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+  thead th{position:sticky;top:0;z-index:5}
+  .list-status{position:sticky;left:0}
+  .filter-btn{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 5px;vertical-align:middle;background:#fff;color:var(--muted);border:1px solid var(--line);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer}
+  .filter-btn svg{width:12px;height:12px}
+  .filter-btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .packet-pop{position:fixed;z-index:30;width:150px;max-height:min(320px,55vh);overflow-y:auto;overscroll-behavior:contain}
+  .packet-pop button.on{background:var(--accent);color:var(--accent-ink)}
   .menu{position:relative;display:inline-block}
   .menu>button{background:none;border:1px solid var(--line);border-radius:6px;width:32px;height:32px;cursor:pointer;font-size:18px;line-height:1}
   .pop{position:absolute;right:0;top:36px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:120px;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:10;display:none;overflow:hidden}
@@ -208,13 +218,14 @@
     <div class="tablewrap">
       <table>
         <thead><tr>
-          <th>SKU</th><th>Product Name</th><th class="hide-m">Brand</th><th>Packet No</th>
+          <th>SKU</th><th>Product Name</th><th class="hide-m">Brand</th><th>Packet No<button type="button" class="filter-btn" id="packetFilterBtn" aria-label="Filter by Packet No" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4h18l-7 8.5V20l-4-2v-5.5z"/></svg><span id="packetFilterValue"></span></button></th>
           <th>Image</th><th>Qty</th><th>Variant</th><th class="action-heading">Action</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
+      <div id="listStatus" class="list-status" aria-live="polite"></div>
     </div>
-    <div id="listStatus" class="list-status" aria-live="polite"></div>
+    <div class="pop packet-pop" id="packetPop"></div>
   </section>
 </main>
 
@@ -270,6 +281,8 @@ let stockOffset = 0;
 let stockHasMore = true;
 let stockLoading = false;
 let stockRequestId = 0;
+let packetFilter = '';     // selected Packet No ('' = all)
+let packetNumbers = [];
 
 function esc(s){ const d=document.createElement('div'); d.textContent=s??''; return d.innerHTML; }
 function toast(msg, err){
@@ -296,6 +309,8 @@ function logout(){
   setLoginError('');
   items=[];
   found=[];
+  packetNumbers=[];
+  setPacketFilter('');
   $('rows').innerHTML='';
   $('listStatus').textContent='';
   $('picks').innerHTML='';
@@ -472,10 +487,11 @@ async function loadList(reset=true){
   stockLoading=true;
   $('listStatus').textContent='Loading...';
   try{
-    const data=await api('/api/stock?q='+encodeURIComponent(q)+'&limit='+stockPageSize+'&offset='+offset);
+    const data=await api('/api/stock?q='+encodeURIComponent(q)+'&packet='+encodeURIComponent(packetFilter)+'&limit='+stockPageSize+'&offset='+offset);
     if(requestId!==stockRequestId) return;
     const page=Array.isArray(data.items)?data.items:[];
     items=reset?page:items.concat(page);
+    if(Array.isArray(data.packets)) packetNumbers=data.packets;
     stockOffset+=page.length;
     stockHasMore=Boolean(data.hasMore);
     render();
@@ -497,8 +513,51 @@ async function loadList(reset=true){
 
 const stockObserver=new IntersectionObserver(entries=>{
   if(entries.some(entry=>entry.isIntersecting)) loadList(false);
-},{rootMargin:'250px'});
+},{root:document.querySelector('#list .tablewrap'),rootMargin:'250px'});
 stockObserver.observe($('listStatus'));
+// ---------- Packet No filter ----------
+function closePacketPop(){
+  $('packetPop').classList.remove('open');
+  $('packetFilterBtn').setAttribute('aria-expanded','false');
+}
+function setPacketFilter(value){
+  packetFilter=value;
+  $('packetFilterValue').textContent=value;
+  $('packetFilterBtn').classList.toggle('on',Boolean(value));
+  closePacketPop();
+}
+function openPacketPop(){
+  const pop=$('packetPop');
+  pop.innerHTML=['',...packetNumbers].map(n=>
+    `<button type="button" data-packet="${esc(n)}" class="${n===packetFilter?'on':''}">${n?esc(n):'All'}</button>`).join('');
+  pop.classList.add('open');
+  const r=$('packetFilterBtn').getBoundingClientRect();
+  pop.style.top=(r.bottom+4)+'px';
+  pop.style.right='auto';
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pop.offsetWidth-8))+'px';
+  $('packetFilterBtn').setAttribute('aria-expanded','true');
+}
+$('packetFilterBtn').addEventListener('click',()=>{
+  $('packetPop').classList.contains('open') ? closePacketPop() : openPacketPop();
+});
+$('packetPop').addEventListener('click',e=>{
+  const option=e.target.closest('button[data-packet]');
+  if(!option) return;
+  setPacketFilter(option.dataset.packet);
+  loadList();
+});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#packetPop,#packetFilterBtn')) closePacketPop();
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closePacketPop(); });
+window.addEventListener('resize',closePacketPop);
+document.querySelector('#list .tablewrap').addEventListener('scroll',closePacketPop);
+
+// Keep the frozen area sized to the real height of the top bar.
+new ResizeObserver(()=>{
+  document.documentElement.style.setProperty('--header-h',document.querySelector('header').offsetHeight+'px');
+}).observe(document.querySelector('header'));
+
 function render(){
   const tb=$('rows');
   if(!items.length){ tb.innerHTML='<tr><td colspan="8" class="empty">No stock found</td></tr>'; return; }
