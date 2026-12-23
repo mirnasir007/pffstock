@@ -75,8 +75,11 @@
   .filter-btn{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:3px 5px;vertical-align:middle;background:#fff;color:var(--muted);border:1px solid var(--line);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer}
   .filter-btn svg{width:12px;height:12px}
   .filter-btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-  .packet-pop{position:fixed;z-index:30;width:150px;max-height:min(320px,55vh);overflow-y:auto;overscroll-behavior:contain}
-  .packet-pop button.on{background:var(--accent);color:var(--accent-ink)}
+  .packet-pop{position:fixed;z-index:30;width:min(320px,calc(100vw - 16px));overflow-y:auto;overscroll-behavior:contain;padding:8px}
+  .pop.packet-pop.open{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-content:start}
+  .pop.packet-pop button{border:1px solid var(--line);border-radius:6px;padding:8px 2px;text-align:center}
+  .pop.packet-pop button:first-child{grid-column:1/-1}
+  .pop.packet-pop button.on,.pop.packet-pop button.on:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
   .menu{position:relative;display:inline-block}
   .menu>button{background:none;border:1px solid var(--line);border-radius:6px;width:32px;height:32px;cursor:pointer;font-size:18px;line-height:1}
   .pop{position:absolute;right:0;top:36px;background:#fff;border:1px solid var(--line);border-radius:8px;min-width:120px;box-shadow:0 8px 24px rgba(0,0,0,.14);z-index:10;display:none;overflow:hidden}
@@ -533,6 +536,7 @@ function openPacketPop(){
   pop.classList.add('open');
   const r=$('packetFilterBtn').getBoundingClientRect();
   pop.style.top=(r.bottom+4)+'px';
+  pop.style.maxHeight=(window.innerHeight-r.bottom-12)+'px';   // use all the space below the headline
   pop.style.right='auto';
   pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pop.offsetWidth-8))+'px';
   $('packetFilterBtn').setAttribute('aria-expanded','true');
